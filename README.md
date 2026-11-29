@@ -1,4 +1,4 @@
-# Zotero Flashcards 1.1.0
+# Zotero Flashcards v1
 
 Make flashcards (front and back) inside Zotero and practise them in Flashcards, Learn and Test modes.
 
