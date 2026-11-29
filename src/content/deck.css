@@ -265,9 +265,9 @@ button.chip:hover { text-decoration: underline; }
 }
 .face.back-face { transform: rotateY(180deg); }
 .face-top { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); }
-.face-text { flex: 1; display: flex; align-items: center; justify-content: center; text-align: center; padding: 8px 24px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.face-text { flex: 1; display: flex; align-items: safe center; justify-content: safe center; text-align: center; padding: 8px 24px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 .face-text.front-text { font-size: 30px; font-weight: 700; line-height: 1.25; }
-.face-text.back-text { font-size: 22px; font-weight: 500; line-height: 1.45; }
+.face-text.back-text { font-size: 22px; font-weight: 500; line-height: 1.45; text-align: left; justify-content: flex-start; }
 .face-text.long { font-size: 18px; line-height: 1.5; }
 .face-bottom { display: flex; justify-content: center; font-size: 13px; color: var(--muted); min-height: 26px; }
 .controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
