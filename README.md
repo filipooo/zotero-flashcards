@@ -6,7 +6,7 @@ Tested on Zotero 10.0.8 (Linux) in light and dark appearance. The manifest allow
 
 ## Install
 
-1. Download `zotero-flashcards-1.1.0.xpi`.
+1. Download `zotero-flashcards.xpi`.
 2. In Zotero, open **Tools › Plugins**.
 3. Click the gear icon and choose **Install Plugin From File…**, then pick the .xpi.
 4. No restart is needed. To remove it later, use the same Plugins window.

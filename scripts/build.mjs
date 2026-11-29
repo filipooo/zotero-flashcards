@@ -16,7 +16,7 @@ if (!/^\d+\.\d+\.\d+([.-][0-9A-Za-z.-]+)?$/.test(version)) {
 }
 const srcDir = join(root, "src");
 const outDir = root;
-const outFile = join(outDir, `${pkg.name}-${version}.xpi`);
+const outFile = join(outDir, `${pkg.name}.xpi`);
 
 // Collect files (skip dotfiles such as .DS_Store)
 function walk(dir) {
