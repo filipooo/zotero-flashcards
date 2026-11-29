@@ -1,0 +1,24 @@
+{
+  "name": "zotero-flashcards",
+  "version": "1.0.0",
+  "description": "Make flashcards (front and back) inside Zotero and practise them in Quizlet-style Flashcards, Learn and Test modes.",
+  "homepage": "https://github.com/filipooo/zotero-flashcards#readme",
+  "bugs": {
+    "url": "https://github.com/filipooo/zotero-flashcards/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/filipooo/zotero-flashcards.git"
+  },
+  "license": "ISC",
+  "author": "",
+  "type": "commonjs",
+  "main": "src/bootstrap.js",
+  "directories": {
+    "test": "test"
+  },
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "build": "cd src && zip -r ../zotero-flashcards.xpi manifest.json bootstrap.js content"
+  }
+}
