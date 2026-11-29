@@ -277,7 +277,7 @@
 	 * From the reader: {reader, selection} or {reader, annotation}.
 	 * From a note: {note, text, win}.
 	 */
-	FC.openAddDialog = async function ({ reader, selection, annotation, note, text: noteText, win }) {
+	FC.openAddDialog = async function ({ reader, selection, annotation, note, text: noteText, html: noteHTML, win }) {
 		let attachment = reader ? Zotero.Items.get(reader.itemID) : null;
 		let base = attachment || note;
 		if (!base) return;
@@ -296,6 +296,8 @@
 			source = attachment.parentItem || attachment;
 			context = source;
 		}
+		let richHTML = note && noteHTML ? noteHTML : null;
+		if (richHTML) noteText = FC.htmlToText(richHTML);
 		let text = note ? String(noteText || "").replace(/[ \t\u00a0]+/g, " ").replace(/ *\n */g, "\n").replace(/\n{3,}/g, "\n\n").trim() : (selection ? selection.text : cleanText(annotation.annotationText));
 		let comment = annotation ? (annotation.annotationComment || "").trim() : "";
 		let pageLabel = selection ? selection.pageLabel : (annotation ? annotation.annotationPageLabel || "" : "");
@@ -344,6 +346,9 @@
 				let card = {
 					front: form.front.trim(),
 					back: form.back.trim(),
+					// The selected note content stays formatted on its side unless it was edited
+					frontHTML: richHTML && form.front.trim() == text ? richHTML : null,
+					backHTML: richHTML && form.back.trim() == text ? richHTML : null,
 					sourceKey: source.key,
 					sourceTitle,
 					link
@@ -386,6 +391,16 @@
 				let note = this._item;
 				let sel = this._iframeWindow && this._iframeWindow.getSelection();
 				let text = sel ? cleanText(sel.toString()) : "";
+				// Keep tables, lists and bold text from the note
+				let html = null;
+				try {
+					if (sel && sel.rangeCount) {
+						let box = this._iframeWindow.document.createElement("div");
+						for (let i = 0; i < sel.rangeCount; i++) box.appendChild(sel.getRangeAt(i).cloneContents());
+						if (box.querySelector("table, ul, ol, strong, b, em, i")) html = FC.sanitizeCardHTML(box.innerHTML) || null;
+					}
+				}
+				catch (e) {}
 				let popup = this._popup;
 				if (text && note && note.isNote && note.isNote() && !FC.isDeck(note) && popup) {
 					let win = popup.ownerGlobal;
@@ -399,7 +414,7 @@
 						mi.setAttribute("label", MENU_LABEL);
 						mi.className = "zotero-flashcards-note-menuitem";
 						mi.addEventListener("command", () => {
-							FC.openAddDialog({ note, text, win }).catch(e => Zotero.logError(e));
+							FC.openAddDialog({ note, text, html, win }).catch(e => Zotero.logError(e));
 						});
 						let sep = doc.createXULElement("menuseparator");
 						popup.insertBefore(sep, popup.firstChild);

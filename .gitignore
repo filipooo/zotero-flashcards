@@ -1,0 +1,14 @@
+# macOS
+.DS_Store
+
+# Dependencies
+node_modules/
+
+# Build output (npm run build)
+*.xpi
+dist/
+
+# Editors and logs
+.vscode/
+.idea/
+*.log

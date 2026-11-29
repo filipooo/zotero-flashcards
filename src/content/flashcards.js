@@ -264,6 +264,91 @@ Zotero.Flashcards = new function () {
 		return `zotero://select/library/items/${key}`;
 	};
 
+	/* ------------------------------------------------------------------ */
+	/* Rich card content (tables, lists, bold…)                            */
+	/* ------------------------------------------------------------------ */
+
+	const RICH_TAGS = new Set(["table", "thead", "tbody", "tfoot", "tr", "td", "th", "caption",
+		"p", "br", "strong", "b", "em", "i", "u", "s", "sub", "sup", "code", "pre",
+		"ul", "ol", "li", "blockquote", "h1", "h2", "h3", "h4", "h5", "h6", "span", "div", "hr"]);
+	const STRUCTURE_SELECTOR = "table, ul, ol, strong, b, em, i, u, s, sub, sup, code, pre, blockquote, h1, h2, h3, h4, h5, h6, hr";
+	const DROP_TAGS = new Set(["script", "style", "iframe", "object", "embed", "link", "meta", "template", "svg", "math", "img", "video", "audio", "input", "button", "select", "textarea", "form"]);
+
+	// Does a plain-text value contain HTML markup (e.g. a table pasted as code)?
+	this.looksLikeHTML = function (text) {
+		return /<\s*(table|tr|td|th|p|br|strong|b|em|i|ul|ol|li|div|span|h[1-6])\b[^>]*>/i.test(String(text || ""));
+	};
+
+	// Keep only a safe set of formatting tags; returns "" when nothing is left
+	this.sanitizeCardHTML = function (html) {
+		let doc = new DOMParser().parseFromString("<!DOCTYPE html><body>" + String(html || "") + "</body>", "text/html");
+		let out = doc.createElement("div");
+		let copy = (src, dest) => {
+			for (let node of Array.from(src.childNodes)) {
+				if (node.nodeType == 3) {
+					dest.appendChild(doc.createTextNode(node.nodeValue));
+				}
+				else if (node.nodeType == 1) {
+					let tag = node.localName;
+					if (DROP_TAGS.has(tag)) continue;
+					if (RICH_TAGS.has(tag)) {
+						let el = doc.createElement(tag);
+						if (tag == "td" || tag == "th") {
+							for (let a of ["colspan", "rowspan"]) {
+								let v = node.getAttribute(a);
+								if (v && /^\d{1,2}$/.test(v)) el.setAttribute(a, v);
+							}
+						}
+						copy(node, el);
+						dest.appendChild(el);
+					}
+					else {
+						copy(node, dest); // unwrap unknown elements, keep their text
+					}
+				}
+			}
+		};
+		copy(doc.body, out);
+		return out.textContent.trim() || out.querySelector("table, hr") ? out.innerHTML.trim() : "";
+	};
+
+	// Readable plain text for rich content (search, typing answers, other devices)
+	this.htmlToText = function (html) {
+		let doc = new DOMParser().parseFromString("<!DOCTYPE html><body>" + String(html || "") + "</body>", "text/html");
+		let walk = (node) => {
+			if (node.nodeType == 3) return node.nodeValue.replace(/\s+/g, " ");
+			if (node.nodeType != 1) return "";
+			let tag = node.localName;
+			if (tag == "br") return "\n";
+			if (tag == "table") {
+				return "\n" + Array.from(node.querySelectorAll("tr"))
+					.filter(tr => tr.closest("table") == node)
+					.map(tr => Array.from(tr.children).map(c => walk(c).replace(/\s*\n\s*/g, " ").trim()).join(" | "))
+					.join("\n") + "\n";
+			}
+			let inner = Array.from(node.childNodes).map(walk).join("");
+			if (tag == "li") return "\n- " + inner.trim();
+			if (/^(p|div|h[1-6]|blockquote|pre|ul|ol|tr)$/.test(tag)) return "\n" + inner + "\n";
+			return inner;
+		};
+		return walk(doc.body).replace(/[ \t]+\n/g, "\n").replace(/\n[ \t]+/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+	};
+
+	// Text and (optional) rich HTML of one side of a card, from a deck table cell
+	function readCell(cell) {
+		if (!cell) return { text: "", html: null };
+		if (cell.querySelector(STRUCTURE_SELECTOR)) {
+			let html = Zotero.Flashcards.sanitizeCardHTML(cell.innerHTML);
+			if (html) return { text: Zotero.Flashcards.htmlToText(html), html };
+		}
+		let text = cellText(cell);
+		if (Zotero.Flashcards.looksLikeHTML(text)) {
+			let html = Zotero.Flashcards.sanitizeCardHTML(text);
+			if (html) return { text: Zotero.Flashcards.htmlToText(html), html };
+		}
+		return { text, html: null };
+	}
+
 	this.serializeDeck = function (deck, libraryID) {
 		let rows = deck.cards.map((card) => {
 			let src = "";
@@ -274,7 +359,9 @@ Zotero.Flashcards = new function () {
 				// Link to the passage the card came from (opens the reader at the highlight)
 				src += `${src ? " · " : ""}<a href="${this.escapeHTML(card.link.url)}">${this.escapeHTML(card.link.label || "Open passage")}</a>`;
 			}
-			return `<tr><td>${cellHTML(card.front)}</td><td>${cellHTML(card.back)}</td><td>${src}</td></tr>`;
+			let front = card.frontHTML ? this.sanitizeCardHTML(card.frontHTML) : "";
+			let back = card.backHTML ? this.sanitizeCardHTML(card.backHTML) : "";
+			return `<tr><td>${front || cellHTML(card.front)}</td><td>${back || cellHTML(card.back)}</td><td>${src}</td></tr>`;
 		}).join("");
 		return '<div data-schema-version="9">'
 			+ `<h1>${this.escapeHTML(deck.title || DEFAULT_TITLE)}</h1>`
@@ -313,15 +400,18 @@ Zotero.Flashcards = new function () {
 		let cards = [];
 		let table = doc.querySelector("table");
 		if (table) {
-			let rows = Array.from(table.querySelectorAll("tr"));
+			// Only the deck table's own rows: a card may contain a table of its own
+			let rows = Array.from(table.querySelectorAll("tr")).filter(tr => tr.closest("table") == table);
 			for (let row of rows) {
 				let cells = Array.from(row.children).filter(c => c.localName == "td" || c.localName == "th");
 				if (!cells.length) continue;
 				let isHeader = cells.every(c => c.localName == "th")
 					|| (cellText(cells[0]).toLowerCase() == "front" && cellText(cells[1]).toLowerCase() == "back");
 				if (isHeader) continue;
-				let front = cellText(cells[0]);
-				let back = cellText(cells[1]);
+				let f = readCell(cells[0]);
+				let b = readCell(cells[1]);
+				let front = f.text;
+				let back = b.text;
 				if (!front && !back) continue;
 				let sourceKey = null;
 				let sourceTitle = null;
@@ -338,7 +428,7 @@ Zotero.Flashcards = new function () {
 						sourceTitle = a.textContent.trim();
 					}
 				}
-				cards.push({ front, back, sourceKey, sourceTitle, link: passage });
+				cards.push({ front, back, frontHTML: f.html, backHTML: b.html, sourceKey, sourceTitle, link: passage });
 			}
 		}
 		this.assignCardIDs(cards);

@@ -397,3 +397,23 @@ body.add-dialog { overflow: auto; }
 .add .error { color: var(--bad); font-size: 13px; }
 .add .done { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; flex: 1; }
 .add .done svg { color: var(--good); }
+
+/* Formatted card content (tables, lists, bold…) */
+.rich { white-space: normal; text-align: left; font-size: 15px; font-weight: 400; line-height: 1.45; max-width: 100%; }
+.rich p { margin: 0 0 6px; }
+.rich p:last-child { margin-bottom: 0; }
+.rich ul, .rich ol { margin: 4px 0; padding-left: 22px; }
+.rich table { border-collapse: collapse; margin: 4px 0; width: 100%; }
+.rich td, .rich th { border: 1px solid var(--line-strong); padding: 6px 8px; vertical-align: top; text-align: left; }
+.rich th { background: var(--surface-2); font-weight: 600; }
+.rich td > p, .rich th > p { margin: 0; }
+.face-text .rich { margin: auto 0; width: 100%; }
+.face-text.long:has(.rich) { align-items: flex-start; justify-content: flex-start; }
+.card-row .rich { font-size: 13px; }
+.card-row .rich td, .card-row .rich th { padding: 3px 6px; }
+.opt .rich { font-size: 13px; }
+.opt .rich td, .opt .rich th { padding: 2px 5px; }
+.rich-field { min-height: 40px; max-height: 280px; overflow: auto; padding: 6px 0; border-bottom: 1px solid var(--field-line); }
+.rich-label { display: flex; align-items: center; gap: 8px; }
+.link-btn { border: 0; background: none; padding: 0; color: var(--accent-ink); cursor: pointer; font-size: 12px; }
+.link-btn:hover { text-decoration: underline; }

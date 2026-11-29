@@ -132,6 +132,7 @@
 			setHTML(app, `<div class="scroll"><div class="page"><div class="empty"><h2>This Flashcard item is no longer available</h2><p class="muted">It may have been moved to the trash.</p></div></div></div>`);
 			return;
 		}
+		buildRichMap();
 		let html;
 		switch (state.view) {
 			case "edit": html = renderEditor(); break;
@@ -143,6 +144,23 @@
 		setHTML(app, html);
 		applyWidths();
 		afterRender();
+	}
+
+	// Formatted content for a card side, looked up by its text (questions carry the text)
+	let _rich = new Map();
+	function buildRichMap() {
+		_rich = new Map();
+		for (let c of deck.cards) {
+			if (c.frontHTML) _rich.set(c.front, c.frontHTML);
+			if (c.backHTML) _rich.set(c.back, c.backHTML);
+		}
+	}
+	function richOrText(text) {
+		let html = _rich.get(text);
+		return html ? `<div class="rich">${html}</div>` : esc(text);
+	}
+	function isRich(text) {
+		return _rich.has(text);
 	}
 
 	// "p. 12" button that opens the document at the passage the card came from
@@ -262,8 +280,8 @@
 			let text = (card.front + " " + card.back + " " + (card.sourceTitle || "")).toLowerCase();
 			return `<div class="card-row" data-text="${esc(text)}">
 				<button class="icon-btn star-btn${st.starred ? " on" : ""}" data-action="star" data-id="${esc(card.id)}" aria-label="${st.starred ? "Unstar" : "Star"} card" aria-pressed="${st.starred}">${I.star}</button>
-				<span class="front">${esc(card.front)}</span>
-				<span class="back">${esc(card.back)}</span>
+				<span class="front">${richOrText(card.front)}</span>
+				<span class="back">${richOrText(card.back)}</span>
 				<span class="src-cell">${card.sourceKey ? `<button class="src-link" data-action="source" data-key="${esc(card.sourceKey)}" title="${esc(card.sourceTitle || "")}">${esc(card.sourceTitle || "Linked item")}</button>` : (card.link ? "" : `<span class="muted small">None</span>`)}${passageButton(card, "src-link passage")}</span>
 				<span class="pill ${st.status}">${STATUS_LABEL[st.status]}</span>
 			</div>`;
@@ -303,11 +321,49 @@
 	let _saveTimer = null;
 	let _savePromise = null;
 
+	// One side of a card in the editor: a text field, or a preview for formatted content (tables, lists…)
+	function editorSide(c, i, side) {
+		let label = side == "front" ? "Front" : "Back";
+		let html = c[side + "HTML"];
+		if (html) {
+			return `<div><div class="field rich-field" tabindex="0" aria-label="${label} of card ${i + 1} (formatted)"><div class="rich">${html}</div></div>
+				<div class="field-label rich-label">${label} · formatted <button class="link-btn" data-action="rich-to-text" data-uid="${c.uid}" data-side="${side}">Edit as plain text</button></div></div>`;
+		}
+		return `<div><textarea class="field" rows="1" data-field="${side}" data-uid="${c.uid}" aria-label="${label} of card ${i + 1}">${esc(c[side])}</textarea><div class="field-label">${label}</div></div>`;
+	}
+
+	// Pasting a table (or other formatting) into a card keeps it formatted
+	function onEditorPaste(e) {
+		let t = e.target;
+		if (!t.matches || !t.matches('textarea[data-field="front"], textarea[data-field="back"]')) return;
+		let dt = e.clipboardData;
+		if (!dt) return;
+		let html = dt.getData("text/html");
+		let plain = dt.getData("text/plain");
+		let source = null;
+		if (html && /<(table|ul|ol)\b/i.test(html)) source = html;
+		else if (FC.looksLikeHTML(plain) && /<(table|ul|ol|strong|b|em|p|br)\b/i.test(plain)) source = plain;
+		if (!source) return;
+		let clean = FC.sanitizeCardHTML(source);
+		if (!clean) return;
+		e.preventDefault();
+		let c = editCard(t.dataset.uid);
+		if (!c) return;
+		let side = t.dataset.field;
+		let before = t.value.slice(0, t.selectionStart).trim();
+		let after = t.value.slice(t.selectionEnd).trim();
+		let wrap = (x) => x ? `<p>${esc(x).replace(/\n/g, "<br>")}</p>` : "";
+		c[side + "HTML"] = FC.sanitizeCardHTML(wrap(before) + clean + wrap(after));
+		c[side] = FC.htmlToText(c[side + "HTML"]);
+		scheduleSave();
+		render();
+	}
+
 	function startEditor(opts = {}) {
 		if (!state.edit || opts.reset !== false) {
 			state.edit = {
 				title: deck.title || "",
-				cards: deck.cards.map(c => ({ uid: ++_uid, front: c.front, back: c.back, sourceKey: c.sourceKey, sourceTitle: c.sourceTitle, link: c.link || null })),
+				cards: deck.cards.map(c => ({ uid: ++_uid, front: c.front, back: c.back, frontHTML: c.frontHTML || null, backHTML: c.backHTML || null, sourceKey: c.sourceKey, sourceTitle: c.sourceTitle, link: c.link || null })),
 				dirty: false,
 				saveState: ""
 			};
@@ -351,8 +407,8 @@
 					</div>
 				</div>
 				<div class="ed-card-body">
-					<div><textarea class="field" rows="1" data-field="front" data-uid="${c.uid}" aria-label="Front of card ${i + 1}">${esc(c.front)}</textarea><div class="field-label">Front</div></div>
-					<div><textarea class="field" rows="1" data-field="back" data-uid="${c.uid}" aria-label="Back of card ${i + 1}">${esc(c.back)}</textarea><div class="field-label">Back</div></div>
+					${editorSide(c, i, "front")}
+					${editorSide(c, i, "back")}
 				</div>
 				<div class="ed-card-foot">
 					<span class="small muted">${I.doc}</span>
@@ -436,7 +492,7 @@
 		let ed = state.edit;
 		let cards = ed.cards
 			.filter(c => c.front.trim() || c.back.trim())
-			.map(c => ({ front: c.front.trim(), back: c.back.trim(), sourceKey: c.sourceKey || null, sourceTitle: c.sourceTitle || null, link: c.link || null }));
+			.map(c => ({ front: c.front.trim(), back: c.back.trim(), frontHTML: c.frontHTML || null, backHTML: c.backHTML || null, sourceKey: c.sourceKey || null, sourceTitle: c.sourceTitle || null, link: c.link || null }));
 		let title = ed.title.trim() || FC.DEFAULT_TITLE;
 		ed.dirty = false;
 		setSaveState("Saving…");
@@ -584,12 +640,12 @@
 				<div class="flip-inner${fc.flipped ? " flipped" : ""}">
 					<div class="face front-face" aria-hidden="${fc.flipped}">
 						<div class="face-top"><span>${frontLabel}</span><span>${st.starred ? "Starred" : ""}</span></div>
-						<div class="face-text ${fc.backFirst ? "back-text" : "front-text"}${longText(frontSide) ? " long" : ""}">${esc(frontSide)}</div>
+						<div class="face-text ${fc.backFirst ? "back-text" : "front-text"}${longText(frontSide) || isRich(frontSide) ? " long" : ""}">${richOrText(frontSide)}</div>
 						<div class="face-bottom">Click or press Space to flip</div>
 					</div>
 					<div class="face back-face" aria-hidden="${!fc.flipped}">
 						<div class="face-top"><span>${backLabel}</span><span>${st.starred ? "Starred" : ""}</span></div>
-						<div class="face-text ${fc.backFirst ? "front-text" : "back-text"}${longText(backSide) ? " long" : ""}">${esc(backSide)}</div>
+						<div class="face-text ${fc.backFirst ? "front-text" : "back-text"}${longText(backSide) || isRich(backSide) ? " long" : ""}">${richOrText(backSide)}</div>
 						<div class="face-bottom">${src}</div>
 					</div>
 				</div>
@@ -819,7 +875,7 @@
 						badge = "×";
 					}
 				}
-				return `<button class="opt${cls}" data-action="ln-pick" data-i="${i}"${a ? " disabled" : ""}><span class="badge">${badge}</span><span>${esc(o.text)}</span></button>`;
+				return `<button class="opt${cls}" data-action="ln-pick" data-i="${i}"${a ? " disabled" : ""}><span class="badge">${badge}</span><span>${richOrText(o.text)}</span></button>`;
 			}).join("")}</div>`;
 		}
 		else if (q.type == "written") {
@@ -829,7 +885,7 @@
 					<input id="ln-input" class="answer-input${cls}" placeholder="Type the ${ans}" autocomplete="off" value="${esc(a ? a.typed : "")}"${a ? " readonly" : ""}>
 					${a ? "" : `<button class="btn primary big" data-action="ln-check">Answer</button>`}
 				</div>
-				${a && !a.correct ? `<div class="reveal"><span class="muted small">Correct answer</span><br>${esc(q.answer)}</div>` : ""}
+				${a && !a.correct ? `<div class="reveal"><span class="muted small">Correct answer</span><br>${richOrText(q.answer)}</div>` : ""}
 				${a && a.correct && !a.exact && !a.overridden ? `<div class="small muted">Exact answer: ${esc(q.answer)}</div>` : ""}`;
 			if (!a) {
 				_afterRender.push(() => app.querySelector("#ln-input")?.focus());
@@ -837,7 +893,7 @@
 		}
 		else if (q.type == "self") {
 			body = `<div class="q-ask">Recall the ${ans}, then reveal it</div>
-				${a || ln.revealed ? `<div class="reveal">${esc(q.answer)}</div>` : `<div><button class="btn primary big" data-action="ln-reveal">Reveal the ${ans}</button></div>`}
+				${a || ln.revealed ? `<div class="reveal">${richOrText(q.answer)}</div>` : `<div><button class="btn primary big" data-action="ln-reveal">Reveal the ${ans}</button></div>`}
 				${!a && ln.revealed ? `<div class="actions"><button class="btn big learning" data-action="ln-self" data-ok="0">${I.x}I didn't know</button><button class="btn big know" data-action="ln-self" data-ok="1">${I.check}I knew it</button></div>` : ""}`;
 		}
 
@@ -862,7 +918,7 @@
 
 		return `${head}<div class="scroll"><div class="page narrow">${header}
 			<div class="q-card">
-				<div><div class="q-label">${q.promptLabel}</div><div class="q-prompt${longText(q.prompt) ? " long" : ""}">${esc(q.prompt)}</div></div>
+				<div><div class="q-label">${q.promptLabel}</div><div class="q-prompt${longText(q.prompt) ? " long" : ""}">${richOrText(q.prompt)}</div></div>
 				${body}
 			</div>
 			${feedback}
@@ -936,10 +992,10 @@
 				body = `<input class="answer-input" data-qi="${qi}" placeholder="Type the ${q.answerLabel.toLowerCase()}" autocomplete="off" value="${esc(ans || "")}">`;
 			}
 			else if (q.type == "mc") {
-				body = `<div class="options">${q.options.map((o, i) => `<button class="opt${ans === i ? " picked" : ""}" data-action="ts-pick" data-qi="${qi}" data-i="${i}"><span class="badge">${String.fromCharCode(65 + i)}</span><span>${esc(o.text)}</span></button>`).join("")}</div>`;
+				body = `<div class="options">${q.options.map((o, i) => `<button class="opt${ans === i ? " picked" : ""}" data-action="ts-pick" data-qi="${qi}" data-i="${i}"><span class="badge">${String.fromCharCode(65 + i)}</span><span>${richOrText(o.text)}</span></button>`).join("")}</div>`;
 			}
 			else {
-				body = `<div><div class="q-label" style="margin-bottom:6px">${q.answerLabel}</div><div class="tf-shown">${esc(q.shown)}</div></div>
+				body = `<div><div class="q-label" style="margin-bottom:6px">${q.answerLabel}</div><div class="tf-shown">${richOrText(q.shown)}</div></div>
 					<div class="options">
 						<button class="opt${ans === true ? " picked" : ""}" data-action="ts-tf" data-qi="${qi}" data-v="1"><span class="badge">T</span><span>True</span></button>
 						<button class="opt${ans === false ? " picked" : ""}" data-action="ts-tf" data-qi="${qi}" data-v="0"><span class="badge">F</span><span>False</span></button>
@@ -947,7 +1003,7 @@
 			}
 			return `<div class="test-q" id="tq-${qi}">
 				<div class="q-top"><span>${qi + 1} of ${ts.questions.length}</span><span>${TYPE_LABEL[q.type]}</span></div>
-				<div><div class="q-label">${q.promptLabel}</div><div class="q-prompt${longText(q.prompt) ? " long" : ""}" style="font-size:${longText(q.prompt) ? 17 : 20}px">${esc(q.prompt)}</div></div>
+				<div><div class="q-label">${q.promptLabel}</div><div class="q-prompt${longText(q.prompt) ? " long" : ""}" style="font-size:${longText(q.prompt) ? 17 : 20}px">${richOrText(q.prompt)}</div></div>
 				${body}
 			</div>`;
 		}).join("");
@@ -1018,7 +1074,7 @@
 				<div class="q-prompt long">${esc(prompt)}</div>
 				<div class="cmp">
 					<div class="yours"><div class="lbl">Your answer</div>${esc(r.yours || "No answer")}</div>
-					<div class="right"><div class="lbl">Correct answer</div>${esc(rightText)}</div>
+					<div class="right"><div class="lbl">Correct answer</div>${richOrText(rightText)}</div>
 				</div>
 				${q.type == "written" && r.yours ? `<div><button class="btn small" data-action="ts-override" data-i="${i}">I was right</button></div>` : ""}
 			</div>`;
@@ -1122,7 +1178,7 @@
 		// Drop the trailing empty card the editor adds
 		ed.cards = ed.cards.filter(c => c.front.trim() || c.back.trim());
 		for (let c of cards) {
-			ed.cards.push({ uid: ++_uid, front: c.front, back: c.back, sourceKey: c.sourceKey || null, sourceTitle: c.sourceTitle || null, link: c.link || null });
+			ed.cards.push({ uid: ++_uid, front: c.front, back: c.back, frontHTML: c.frontHTML || null, backHTML: c.backHTML || null, sourceKey: c.sourceKey || null, sourceTitle: c.sourceTitle || null, link: c.link || null });
 		}
 		closeModal();
 		render();
@@ -1160,6 +1216,13 @@
 		},
 		"source": (el) => FC.selectSource(item, el.dataset.key, mainWin),
 		"passage": (el) => FC.openLink(el.dataset.url).catch(e => Zotero.logError(e)),
+		"rich-to-text": (el) => {
+			let c = editCard(el.dataset.uid);
+			if (!c) return;
+			c[el.dataset.side + "HTML"] = null;
+			scheduleSave();
+			render();
+		},
 		"unlink-passage": (el) => {
 			let c = editCard(el.dataset.uid);
 			if (!c) return;
@@ -1445,6 +1508,7 @@
 		Promise.resolve(fn(el, e)).catch(err => Zotero.logError(err));
 	});
 
+	app.addEventListener("paste", onEditorPaste);
 	app.addEventListener("input", (e) => {
 		let t = e.target;
 		if (t.id == "card-search") {
