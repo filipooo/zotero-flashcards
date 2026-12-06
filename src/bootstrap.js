@@ -13,6 +13,7 @@ async function startup({ id, version, rootURI }, reason) {
 	]);
 	Services.scriptloader.loadSubScript(rootURI + "content/flashcards.js");
 	Services.scriptloader.loadSubScript(rootURI + "content/capture.js");
+	Services.scriptloader.loadSubScript(rootURI + "content/publish.js");
 	await Zotero.Flashcards.init({ id, version, rootURI });
 	for (let win of Zotero.getMainWindows()) {
 		if (win.ZoteroPane) {

@@ -35,8 +35,9 @@ Zotero.Flashcards = new function () {
 	/* Lifecycle                                                           */
 	/* ------------------------------------------------------------------ */
 
-	this.init = async function ({ id, rootURI }) {
+	this.init = async function ({ id, version, rootURI }) {
 		_rootURI = rootURI;
+		this.version = version;
 		_progressPath = PathUtils.join(Zotero.DataDirectory.dir, "flashcards-progress.json");
 		await this._loadProgress();
 

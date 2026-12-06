@@ -90,6 +90,9 @@
 		up: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 10l4-4 4 4"/></svg>',
 		down: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>',
 		trash: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 8.5h5.6l.7-8.5"/></svg>',
+		globe: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M2 8h12M8 2c1.8 1.7 2.6 3.7 2.6 6S9.8 12.3 8 14C6.2 12.3 5.4 10.3 5.4 8S6.2 3.7 8 2z"/></svg>',
+		link: '<svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M8.5 11.5l3-3M7 9.5L5.2 11.3a2.6 2.6 0 0 0 3.6 3.6l1.8-1.8M13 10.5l1.8-1.8a2.6 2.6 0 0 0-3.6-3.6L9.4 6.9"/></svg>',
+		gear: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M3.6 12.4l1.1-1.1M11.3 4.7l1.1-1.1"/></svg>',
 		doc: '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 2.5h6l2.5 2.5v8.5H4z"/></svg>'
 	};
 
@@ -104,6 +107,7 @@
 		fc: null,
 		ln: null,
 		ts: null,
+		pub: { status: "", error: "", done: "" },
 		prefs: { answerSide: "back" }
 	};
 
@@ -303,7 +307,7 @@
 		</section>`;
 
 		_afterRender.push(() => filterRows());
-		return `<div class="scroll"><div class="page">${head}${modes}${progress}${cards}</div></div>`;
+		return `<div class="scroll"><div class="page">${head}${modes}${progress}${publishSection()}${cards}</div></div>`;
 	}
 
 	function filterRows() {
@@ -1105,6 +1109,230 @@
 			</div></div>`;
 	}
 
+
+	/* ---------------------------------------------------------------- */
+	/* Publish on the web (GitHub Pages)                                 */
+	/* ---------------------------------------------------------------- */
+
+	const PUB = FC.Publish;
+
+	function publishSection() {
+		if (!PUB) return "";
+		let p = state.pub;
+		let busy = PUB.isBusy(item);
+		let configured = PUB.isConfigured();
+		let rec = configured ? PUB.getRecord(item) : null;
+		let settingsBtn = `<button class="icon-btn sq" data-action="pub-settings" title="Publishing settings" aria-label="Publishing settings">${I.gear}</button>`;
+		let body, buttons;
+		if (!configured) {
+			body = `<p class="small muted" style="margin:0">Put this set on your own GitHub Pages site to study it on your phone or share it with a link. Set up publishing once, then publish any Flashcard with one click.</p>`;
+			buttons = `<button class="btn primary" data-action="pub-settings">Set up publishing…</button>`;
+		}
+		else if (!rec) {
+			body = `<p class="small muted" style="margin:0">Not published. Publishing puts the cards on <a href="${esc(PUB.siteURL())}" data-action="pub-open" data-url="${esc(PUB.siteURL())}">${esc(PUB.siteURL().replace(/^https?:\/\//, ""))}</a>, where anyone with the link can study them.</p>`;
+			buttons = `<button class="btn primary" data-action="pub-publish"${busy ? " disabled" : ""}>${I.globe}Publish</button>${settingsBtn}`;
+		}
+		else {
+			let url = PUB.deckURL(rec.id);
+			let changed = PUB.hasChanges(item, deck);
+			body = `<div class="pub-line"><span class="pill mastered">Published</span><span class="small muted">${esc(relTime(rec.publishedAt))}${changed ? " · <strong>cards changed since then</strong>" : ""}</span></div>
+				<div class="pub-url"><a href="${esc(url)}" data-action="pub-open" data-url="${esc(url)}">${esc(url.replace(/^https?:\/\//, ""))}</a></div>`;
+			buttons = `<button class="btn${changed ? " primary" : ""}" data-action="pub-publish"${busy ? " disabled" : ""}>${changed ? "Publish changes" : "Publish again"}</button>
+				<button class="btn" data-action="pub-copy">${I.link}Copy link</button>
+				<button class="btn ghost" data-action="pub-unpublish"${busy ? " disabled" : ""}>Unpublish</button>${settingsBtn}`;
+		}
+		let note = p.error
+			? `<div class="pub-msg error" role="alert">${esc(p.error)}</div>`
+			: busy || p.status
+				? `<div class="pub-msg" role="status">${esc(p.status || "Working…")}</div>`
+				: p.done ? `<div class="pub-msg ok" role="status">${esc(p.done)}</div>` : "";
+		return `<section class="section pub" aria-label="Publish on the web">
+			<div class="section-head"><h2>${I.globe} On the web</h2></div>
+			<div class="pub-box">
+				<div class="pub-text">${body}${note}</div>
+				<div class="actions">${buttons}</div>
+			</div>
+		</section>`;
+	}
+
+	function rerenderOverview() {
+		if (state.view == "overview" && !modalRoot.firstChild) {
+			let y = app.querySelector(".scroll")?.scrollTop || 0;
+			render();
+			let sc = app.querySelector(".scroll");
+			if (sc) sc.scrollTop = y;
+		}
+	}
+
+	function pubStatus(text) {
+		state.pub.status = text;
+		state.pub.error = "";
+		state.pub.done = "";
+		let el = app.querySelector(".pub-msg");
+		if (el && !el.classList.contains("error")) el.textContent = text;
+		else rerenderOverview();
+	}
+
+	async function doPublish() {
+		if (!PUB.isConfigured() || !(await PUB.hasToken())) {
+			settingsModal({ thenPublish: true });
+			return;
+		}
+		await flushEditor();
+		reloadDeck();
+		if (!deck.cards.length) {
+			state.pub = { status: "", error: "Add some cards before publishing.", done: "" };
+			rerenderOverview();
+			return;
+		}
+		let first = !PUB.getRecord(item);
+		state.pub = { status: "Publishing…", error: "", done: "" };
+		let pending = PUB.publish(item, { onStatus: pubStatus });
+		rerenderOverview();
+		try {
+			let res = await pending;
+			PUB.copyLink(res.id);
+			state.pub = { status: "", error: "", done: `${first ? "Published" : "Updated"}. The link is copied. GitHub Pages can take a minute or two to show the change.` };
+		}
+		catch (e) {
+			Zotero.logError(e);
+			state.pub = { status: "", error: e.message || String(e), done: "" };
+		}
+		rerenderOverview();
+	}
+
+	async function doUnpublish() {
+		let ok = Services.prompt.confirm(mainWin, "Unpublish", `Remove “${deck.title || FC.DEFAULT_TITLE}” from your flashcards site? Links to it will stop working. The cards stay in Zotero.`);
+		if (!ok) return;
+		state.pub = { status: "Unpublishing…", error: "", done: "" };
+		let pending = PUB.unpublish(item, { onStatus: pubStatus });
+		rerenderOverview();
+		try {
+			await pending;
+			state.pub = { status: "", error: "", done: "Unpublished. It can take a minute or two to disappear from the site." };
+		}
+		catch (e) {
+			Zotero.logError(e);
+			state.pub = { status: "", error: e.message || String(e), done: "" };
+		}
+		rerenderOverview();
+	}
+
+	const TOKEN_URL = "https://github.com/settings/personal-access-tokens/new";
+
+	async function settingsModal({ thenPublish } = {}) {
+		let s = PUB.getSettings();
+		let hasToken = await PUB.hasToken();
+		let repo = s.owner && s.repo ? `${s.owner}/${s.repo}` : "";
+		openModal(`<div class="modal-head">Publishing settings<button class="icon-btn sq" data-action="modal-close" aria-label="Close">${I.x}</button></div>
+			<div class="modal-body pub-form">
+				<p class="small muted" style="margin:0">Flashcards you publish go to a GitHub repository that GitHub Pages turns into a website. The site is public: anyone with a link can see the sets you publish.</p>
+				<label>Repository<input id="pub-repo" type="text" placeholder="your-name/flashcards" value="${esc(repo)}" spellcheck="false"></label>
+				<label>Branch <span class="muted">(optional)</span><input id="pub-branch" type="text" placeholder="the repository's default branch" value="${esc(s.branch)}" spellcheck="false"></label>
+				<label>GitHub token
+					<input id="pub-token" type="password" placeholder="${hasToken ? "Saved. Paste a new token to replace it." : "github_pat_…"}" autocomplete="off" spellcheck="false">
+					<span class="small muted">A fine-grained token for this one repository with <strong>Contents: Read and write</strong>. <a href="${TOKEN_URL}" data-action="pub-open" data-url="${TOKEN_URL}">Create a token on GitHub</a></span>
+				</label>
+				<div class="pub-more">
+					<label>Site name<input id="pub-title" type="text" placeholder="Flashcards" value="${esc(s.siteTitle)}"></label>
+					<label>Site address <span class="muted">(only for a custom domain)</span><input id="pub-site" type="text" placeholder="https://your-name.github.io/flashcards/" value="${esc(s.siteURL)}" spellcheck="false"></label>
+				</div>
+				<div class="pub-msg" id="pub-test-msg" role="status"></div>
+			</div>
+			<div class="modal-foot">
+				${PUB.isConfigured() ? `<button class="btn ghost" data-action="pub-update-site" style="margin-right:auto" title="Upload the website files again">Update website files</button>` : ""}
+				<button class="btn" data-action="pub-test">Test connection</button>
+				<button class="btn" data-action="modal-close">Cancel</button>
+				<button class="btn primary" data-action="pub-save" data-then-publish="${thenPublish ? "1" : ""}">${thenPublish ? "Save and publish" : "Save"}</button>
+			</div>`,
+		(m) => {
+			(m.querySelector(repo ? "#pub-token" : "#pub-repo")).focus();
+		});
+	}
+
+	function readSettingsForm() {
+		let m = modalRoot.querySelector(".modal");
+		let val = id => m.querySelector(id).value.trim();
+		let parsed = PUB.parseRepo(val("#pub-repo"));
+		if (!parsed) throw new Error("Enter the repository as owner/name, for example your-name/flashcards.");
+		return {
+			owner: parsed.owner,
+			repo: parsed.repo,
+			branch: val("#pub-branch"),
+			siteTitle: val("#pub-title"),
+			siteURL: val("#pub-site"),
+			token: val("#pub-token")
+		};
+	}
+
+	function settingsMsg(text, kind) {
+		let el = modalRoot.querySelector("#pub-test-msg");
+		if (!el) return;
+		el.className = "pub-msg" + (kind ? " " + kind : "");
+		el.textContent = text;
+	}
+
+	async function testSettings() {
+		let f;
+		try {
+			f = readSettingsForm();
+		}
+		catch (e) {
+			settingsMsg(e.message, "error");
+			return;
+		}
+		settingsMsg("Connecting to GitHub…");
+		try {
+			let token = f.token || await PUB.getToken();
+			let info = await PUB.testConnection(Object.assign({}, f, { token }));
+			settingsMsg(`Connected to ${info.fullName} (branch ${info.branch}). The site will be at ${info.pagesURL}`, "ok");
+		}
+		catch (e) {
+			settingsMsg(e.message || String(e), "error");
+		}
+	}
+
+	async function saveSettings(thenPublish) {
+		let f;
+		try {
+			f = readSettingsForm();
+		}
+		catch (e) {
+			settingsMsg(e.message, "error");
+			return;
+		}
+		let old = PUB.getSettings();
+		if (old.owner && (old.owner.toLowerCase() != f.owner.toLowerCase() || old.repo.toLowerCase() != f.repo.toLowerCase())) {
+			let ok = Services.prompt.confirm(mainWin, "Change repository", "Sets you already published stay in the old repository. In the new one they show as not published. Continue?");
+			if (!ok) return;
+		}
+		PUB.saveSettings(f);
+		if (f.token) await PUB.setToken(f.token);
+		if (!(await PUB.hasToken())) {
+			settingsMsg("Add a GitHub token to publish.", "error");
+			return;
+		}
+		closeModal();
+		state.pub = { status: "", error: "", done: "" };
+		if (thenPublish) {
+			await doPublish();
+		}
+		else {
+			rerenderOverview();
+		}
+	}
+
+	async function updateSiteFiles() {
+		settingsMsg("Uploading the website files…");
+		try {
+			let url = await PUB.updateSite();
+			settingsMsg(`Website files updated. ${url}`, "ok");
+		}
+		catch (e) {
+			settingsMsg(e.message || String(e), "error");
+		}
+	}
+
 	/* ---------------------------------------------------------------- */
 	/* Modals                                                            */
 	/* ---------------------------------------------------------------- */
@@ -1215,6 +1443,20 @@
 			await mainWin.ZoteroPane.selectItem(item.id);
 		},
 		"source": (el) => FC.selectSource(item, el.dataset.key, mainWin),
+		"pub-settings": () => settingsModal(),
+		"pub-publish": () => doPublish(),
+		"pub-unpublish": () => doUnpublish(),
+		"pub-copy": () => {
+			let rec = PUB.getRecord(item);
+			if (!rec) return;
+			PUB.copyLink(rec.id);
+			state.pub = { status: "", error: "", done: "Link copied." };
+			rerenderOverview();
+		},
+		"pub-open": (el) => Zotero.launchURL(el.dataset.url),
+		"pub-test": () => testSettings(),
+		"pub-save": (el) => saveSettings(el.dataset.thenPublish == "1"),
+		"pub-update-site": () => updateSiteFiles(),
 		"passage": (el) => FC.openLink(el.dataset.url).catch(e => Zotero.logError(e)),
 		"rich-to-text": (el) => {
 			let c = editCard(el.dataset.uid);

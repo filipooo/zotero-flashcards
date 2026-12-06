@@ -1,4 +1,4 @@
-# Zotero Flashcards v1
+# Zotero Flashcards
 
 Make flashcards (front and back) inside Zotero and practise them in Flashcards, Learn and Test modes.
 
@@ -25,6 +25,26 @@ Before you install it into your real library, a backup of your Zotero data folde
   - *Learn:* rounds of up to 7 cards. New cards start as multiple choice (keys 1–4). Once you get one right you have to recall it (typed for short answers, self-graded for long ones). Missed cards come back at the end of the round. Two right in a row means mastered.
   - *Test:* choose the number of questions and the types (written, multiple choice, true/false), then get a score and a review of your mistakes. "I was right" accepts a typo the checker missed.
 - **Export:** the overview can export the cards as CSV.
+- **Publish on the web:** put a Flashcard on your own GitHub Pages site to study it on a phone or share it with a link. See below.
+
+## Publish on the web (GitHub Pages)
+
+Published sets appear on a small website with two screens: a **Library** of all published sets and a **Flashcard** screen to flip through one set (Space or tap to flip, → / swipe right for "Know it", ← / swipe left for "Still learning"). It works on phones, tablets and computers, in light and dark mode. Progress on the site is kept in that browser only and doesn't go back to Zotero.
+
+**One-time setup**
+
+1. On GitHub, create a new repository for the site, e.g. `flashcards`. It must be **public** for GitHub Pages on a free account. Tick *Add a README file* so it isn't empty. Don't add your own `index.html`: the plugin uploads the website files itself.
+2. Create a fine-grained token: GitHub › Settings › Developer settings › Personal access tokens › Fine-grained tokens › **Generate new token**. *Repository access: Only select repositories* → the site repository. *Permissions › Repository permissions › Contents: Read and write* (Metadata: Read-only is added automatically). Pick an expiry you're comfortable with.
+3. In Zotero, open any Flashcard, click **Set up publishing…** in the *On the web* section, enter the repository (`your-name/flashcards`) and paste the token. **Test connection**, then **Save** (or **Save and publish**).
+4. After the first publish, enable Pages: repository › **Settings › Pages** › *Build and deployment: Deploy from a branch* › Branch `main`, folder `/ (root)` › Save. The site is then at `https://your-name.github.io/flashcards/`.
+
+**Every day**
+
+- **Publish** in a Flashcard's *On the web* section uploads it and copies its link. After you edit the cards, the section says so; click **Publish changes**. GitHub Pages needs a minute or two to show a change.
+- **Copy link** gives the set's own address (`…/#/d/<id>`) to share. Anyone with the link can open it; the Library lists every published set.
+- **Unpublish** deletes the set from the site. The cards stay in Zotero.
+
+**What gets published:** the title, the collection path and each card's front and back (formatted content is sanitized again on the site). Source items, passage links, stars and your Zotero progress stay private. The token is kept in Zotero's password store; the repository settings are in Zotero's preferences. The website files come with the plugin (`src/content/site/`) and are updated in the repository automatically when a new plugin version changes them, or with **Update website files** in Publishing settings. Repository layout: `index.html`, `app.js`, `app.css`, `favicon.svg`, `.nojekyll`, `fc-site.json`, `decks/index.json` and `decks/<id>.json`.
 
 ## Light and dark mode
 
@@ -42,7 +62,7 @@ The version lives in `package.json`; the build writes it into the packaged `mani
 
 ```sh
 npm run build        # → zotero-flashcards-<version>.xpi, e.g. zotero-flashcards-1.1.0.xpi
-npm test             # unit tests for the study logic
+npm test             # unit tests for the study logic and publishing (against a fake GitHub)
 ```
 
 To release a new version, change `"version"` in `package.json` and run `npm run build`. For a one-off build with another version, set the `PACKAGE_VERSION` environment variable: `PACKAGE_VERSION=1.2.0-beta npm run build`.
